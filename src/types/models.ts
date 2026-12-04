@@ -21,6 +21,7 @@ export interface Pet {
   name: string;
   species: Species;
   type: PetType;
+  location?: string | null;
   description: string;
   photoUrl: string;
   photoPublicId: string;

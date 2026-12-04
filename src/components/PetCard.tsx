@@ -37,8 +37,10 @@ export function PetCard({
         <AppText variant="titleMd" numberOfLines={1}>
           {pet.name}
         </AppText>
-        <AppText variant="bodyMd" numberOfLines={1}>
-          {SPECIES_LABEL[pet.species]}
+        <AppText variant="bodyMd" color={colors.warmTaupe} numberOfLines={1}>
+          {pet.location
+            ? `${SPECIES_LABEL[pet.species]} • ${pet.location}`
+            : SPECIES_LABEL[pet.species]}
         </AppText>
         <View style={styles.badgeSpacer}>
           <StatusBadge type={pet.type} />

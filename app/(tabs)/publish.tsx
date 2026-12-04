@@ -3,25 +3,21 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import {
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
+import { FullscreenImageModal } from '@/components/FullscreenImageModal';
+import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { TextField } from '@/components/TextField';
+import { useDialog } from '@/context/DialogContext';
 import { ApiError, petsApi } from '@/services/api';
 import { colors, radius, spacing } from '@/theme';
 import { PetType, Species } from '@/types/models';
 import {
   FORM_LIMITS,
   validateDescription,
+  validateLocation,
   validatePetName,
 } from '@/utils/validation';
 
@@ -32,19 +28,32 @@ const SPECIES_OPTIONS: { label: string; value: Species }[] = [
 ];
 
 export default function PublishScreen() {
+  const { showDialog } = useDialog();
   const [photoUri, setPhotoUri] = useState<string | null>(null);
-  const [photoMimeType, setPhotoMimeType] = useState<string | undefined>(undefined);
+  const [photoMimeType, setPhotoMimeType] = useState<string | undefined>(
+    undefined,
+  );
   const [petType, setPetType] = useState<PetType>('LOST');
   const [name, setName] = useState('');
   const [species, setSpecies] = useState<Species>('DOG');
+  const [location, setLocation] = useState('');
   const [description, setDescription] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{
     photo?: string;
     name?: string;
+    location?: string;
     description?: string;
   }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [previewModalVisible, setPreviewModalVisible] = useState(false);
+
+  const applyPickedAsset = (asset: ImagePicker.ImagePickerAsset) => {
+    setPhotoUri(asset.uri);
+    setPhotoMimeType(asset.mimeType ?? 'image/jpeg');
+    setFieldErrors((prev) => ({ ...prev, photo: undefined }));
+    setFormError(null);
+  };
 
   const handleOpenCamera = async () => {
     if (uploading) {
@@ -53,10 +62,13 @@ export default function PublishScreen() {
 
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert(
-        'Permiso de cámara requerido',
-        'Necesitamos acceso a la cámara para capturar la fotografía de la mascota.',
-      );
+      showDialog({
+        title: 'Permiso de cámara requerido',
+        message:
+          'Necesitamos acceso a la cámara para capturar la fotografía de la mascota.',
+        icon: 'photo-camera',
+        confirmLabel: 'Entendido',
+      });
       return;
     }
 
@@ -68,26 +80,52 @@ export default function PublishScreen() {
     });
 
     if (!result.canceled && result.assets[0]) {
-      const asset = result.assets[0];
-      setPhotoUri(asset.uri);
-      setPhotoMimeType(asset.mimeType ?? 'image/jpeg');
-      setFieldErrors((prev) => ({ ...prev, photo: undefined }));
-      setFormError(null);
+      applyPickedAsset(result.assets[0]);
+    }
+  };
+
+  const handleOpenGallery = async () => {
+    if (uploading) {
+      return;
+    }
+
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      showDialog({
+        title: 'Permiso de galería requerido',
+        message:
+          'Necesitamos acceso a tu galería para seleccionar una fotografía de la mascota.',
+        icon: 'photo-library',
+        confirmLabel: 'Entendido',
+      });
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.75,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      applyPickedAsset(result.assets[0]);
     }
   };
 
   const validateAll = () => {
     const errors = {
-      photo: photoUri ? undefined : 'Captura una fotografía con la cámara.',
+      photo: photoUri
+        ? undefined
+        : 'Toma una fotografía o selecciona una desde tu galería.',
       name: validatePetName(name),
+      location: validateLocation(location, petType),
       description: validateDescription(description),
     };
     setFieldErrors(errors);
-    const hasErrors = Boolean(errors.photo || errors.name || errors.description);
-    if (hasErrors) {
-      setFormError('Completa o corrige los campos marcados para publicar.');
-    }
-    return !hasErrors;
+    return !Boolean(
+      errors.photo || errors.name || errors.location || errors.description,
+    );
   };
 
   const resetForm = () => {
@@ -96,6 +134,7 @@ export default function PublishScreen() {
     setPetType('LOST');
     setName('');
     setSpecies('DOG');
+    setLocation('');
     setDescription('');
     setFieldErrors({});
     setFormError(null);
@@ -113,6 +152,7 @@ export default function PublishScreen() {
         name: name.trim(),
         species,
         type: petType,
+        location: location.trim(),
         description: description.trim(),
         photoUri,
         photoMimeType,
@@ -137,265 +177,349 @@ export default function PublishScreen() {
         <AppText variant="titleLg">Nueva publicación</AppText>
       </View>
 
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Camera capture card */}
-          <View style={styles.cameraSection}>
-            {photoUri ? (
-              <View style={styles.previewContainer}>
+      <KeyboardAwareScrollView contentContainerStyle={styles.scrollContent}>
+        {/* Camera + Gallery capture section */}
+        <View style={styles.cameraSection}>
+          {photoUri ? (
+            <View style={styles.previewContainer}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Ver fotografía en pantalla completa"
+                onPress={() => setPreviewModalVisible(true)}
+                style={styles.previewPressable}
+              >
                 <Image
                   source={{ uri: photoUri }}
                   style={styles.previewImage}
                   contentFit="cover"
                 />
-                {!uploading ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Volver a tomar fotografía"
-                    onPress={() => void handleOpenCamera()}
-                    style={({ pressed }) => [
-                      styles.retakePill,
-                      pressed && styles.retakePillPressed,
-                    ]}
-                  >
-                    <MaterialIcons
-                      name="photo-camera"
-                      size={18}
-                      color={colors.warmCharcoal}
-                    />
-                    <AppText variant="labelMd" color={colors.warmCharcoal}>
-                      Volver a tomar
-                    </AppText>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Tomar fotografía con cámara"
-                onPress={() => void handleOpenCamera()}
-                style={({ pressed }) => [
-                  styles.cameraDropzone,
-                  Boolean(fieldErrors.photo) && styles.cameraDropzoneError,
-                  pressed && styles.cameraDropzonePressed,
-                ]}
-              >
-                <View style={styles.cameraIconBadge}>
+              </Pressable>
+              {!uploading ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Volver a tomar fotografía"
+                  onPress={() => void handleOpenCamera()}
+                  style={({ pressed }) => [
+                    styles.retakePill,
+                    pressed && styles.retakePillPressed,
+                  ]}
+                >
                   <MaterialIcons
                     name="photo-camera"
-                    size={24}
-                    color={colors.primaryDeep}
+                    size={18}
+                    color={colors.warmCharcoal}
                   />
-                </View>
-                <AppText variant="labelMd" color={colors.primaryDeep}>
-                  Tomar fotografía con cámara
-                </AppText>
-              </Pressable>
-            )}
-            {fieldErrors.photo ? (
-              <View style={styles.inlineError} accessibilityRole="alert">
+                  <AppText variant="labelMd" color={colors.warmCharcoal}>
+                    Volver a tomar
+                  </AppText>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tomar fotografía con cámara"
+              onPress={() => void handleOpenCamera()}
+              style={({ pressed }) => [
+                styles.cameraDropzone,
+                Boolean(fieldErrors.photo) && styles.cameraDropzoneError,
+                pressed && styles.cameraDropzonePressed,
+              ]}
+            >
+              <View style={styles.cameraIconBadge}>
                 <MaterialIcons
-                  name="error-outline"
-                  size={14}
-                  color={colors.brickRed}
+                  name="photo-camera"
+                  size={24}
+                  color={colors.primaryDeep}
                 />
-                <AppText variant="labelSm" color={colors.brickRed}>
-                  {fieldErrors.photo}
-                </AppText>
               </View>
-            ) : null}
-          </View>
+              <AppText variant="labelMd" color={colors.primaryDeep}>
+                Tomar fotografía con cámara
+              </AppText>
+            </Pressable>
+          )}
 
-          {/* Tipo Segmented Selector */}
-          <View style={styles.fieldGroup}>
-            <AppText variant="labelMd">Tipo</AppText>
-            <View style={styles.typeRow}>
-              <Pressable
-                disabled={uploading}
-                accessibilityRole="button"
-                accessibilityState={{ selected: petType === 'LOST' }}
-                onPress={() => setPetType('LOST')}
-                style={[
-                  styles.typeOption,
-                  petType === 'LOST'
-                    ? styles.typeOptionLostActive
-                    : styles.typeOptionLostInactive,
-                ]}
-              >
-                <MaterialIcons
-                  name="campaign"
-                  size={18}
-                  color={
-                    petType === 'LOST'
-                      ? colors.onPrimary
-                      : colors.statusLostText
-                  }
-                />
-                <AppText
-                  variant="labelMd"
-                  color={
-                    petType === 'LOST'
-                      ? colors.onPrimary
-                      : colors.statusLostText
-                  }
-                >
-                  Perdido
-                </AppText>
-              </Pressable>
+          <Pressable
+            disabled={uploading}
+            accessibilityRole="button"
+            accessibilityLabel="Añadir foto desde galería"
+            onPress={() => void handleOpenGallery()}
+            style={({ pressed }) => [
+              styles.galleryButton,
+              pressed && !uploading && styles.galleryButtonPressed,
+              uploading && styles.galleryButtonDisabled,
+            ]}
+          >
+            <MaterialIcons
+              name="photo-library"
+              size={20}
+              color={colors.primaryDeep}
+            />
+            <AppText variant="labelMd" color={colors.warmCharcoal}>
+              {photoUri
+                ? 'Cambiar foto desde galería'
+                : 'Añadir foto desde galería'}
+            </AppText>
+          </Pressable>
 
-              <Pressable
-                disabled={uploading}
-                accessibilityRole="button"
-                accessibilityState={{ selected: petType === 'ADOPTION' }}
-                onPress={() => setPetType('ADOPTION')}
-                style={[
-                  styles.typeOption,
-                  petType === 'ADOPTION'
-                    ? styles.typeOptionAdoptionActive
-                    : styles.typeOptionAdoptionInactive,
-                ]}
-              >
-                <MaterialIcons
-                  name="volunteer-activism"
-                  size={18}
-                  color={
-                    petType === 'ADOPTION'
-                      ? colors.onPrimary
-                      : colors.statusAdoptionText
-                  }
-                />
-                <AppText
-                  variant="labelMd"
-                  color={
-                    petType === 'ADOPTION'
-                      ? colors.onPrimary
-                      : colors.statusAdoptionText
-                  }
-                >
-                  Adopción
-                </AppText>
-              </Pressable>
-            </View>
-          </View>
-
-          <TextField
-            label="Nombre de la mascota"
-            placeholder="Ej. Canela"
-            editable={!uploading}
-            maxLength={FORM_LIMITS.PET_NAME_MAX}
-            characterCount={{
-              current: name.length,
-              max: FORM_LIMITS.PET_NAME_MAX,
-            }}
-            value={name}
-            onChangeText={(value) => {
-              setName(value);
-              setFormError(null);
-              if (fieldErrors.name) {
-                setFieldErrors((prev) => ({
-                  ...prev,
-                  name: validatePetName(value),
-                }));
-              }
-            }}
-            onBlur={() =>
-              setFieldErrors((prev) => ({
-                ...prev,
-                name: validatePetName(name),
-              }))
-            }
-            error={fieldErrors.name}
-          />
-
-          <View style={styles.fieldGroup}>
-            <AppText variant="labelMd">Especie</AppText>
-            <View style={styles.speciesRow}>
-              {SPECIES_OPTIONS.map((option) => {
-                const selected = species === option.value;
-                return (
-                  <Pressable
-                    key={option.value}
-                    disabled={uploading}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    onPress={() => setSpecies(option.value)}
-                    style={[
-                      styles.speciesPill,
-                      selected && styles.speciesPillActive,
-                    ]}
-                  >
-                    <AppText
-                      variant="labelMd"
-                      color={selected ? colors.onPrimary : colors.warmCharcoal}
-                    >
-                      {option.label}
-                    </AppText>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-
-          <TextField
-            label="Descripción"
-            placeholder="Señas particulares, collar, zona donde se vio o carácter..."
-            multiline
-            numberOfLines={4}
-            editable={!uploading}
-            maxLength={FORM_LIMITS.DESCRIPTION_MAX}
-            characterCount={{
-              current: description.length,
-              max: FORM_LIMITS.DESCRIPTION_MAX,
-            }}
-            helperText={`Mínimo ${FORM_LIMITS.DESCRIPTION_MIN} caracteres`}
-            value={description}
-            onChangeText={(value) => {
-              setDescription(value);
-              setFormError(null);
-              if (fieldErrors.description) {
-                setFieldErrors((prev) => ({
-                  ...prev,
-                  description: validateDescription(value),
-                }));
-              }
-            }}
-            onBlur={() =>
-              setFieldErrors((prev) => ({
-                ...prev,
-                description: validateDescription(description),
-              }))
-            }
-            error={fieldErrors.description}
-          />
-
-          {formError ? (
-            <View style={styles.errorBanner} accessibilityRole="alert">
-              <MaterialIcons name="error" size={18} color={colors.brickRed} />
-              <AppText
-                variant="bodyMd"
+          {fieldErrors.photo ? (
+            <View style={styles.inlineError} accessibilityRole="alert">
+              <MaterialIcons
+                name="error-outline"
+                size={14}
                 color={colors.brickRed}
-                style={styles.errorBannerText}
-              >
-                {formError}
+              />
+              <AppText variant="labelSm" color={colors.brickRed}>
+                {fieldErrors.photo}
               </AppText>
             </View>
           ) : null}
+        </View>
 
-          <Button
-            title="Guardar publicación"
-            onPress={handleSubmit}
-            loading={uploading}
-            loadingLabel="Subiendo imagen..."
-            style={styles.submitButton}
-          />
-        </ScrollView>
-      </KeyboardAvoidingView>
+        {/* Tipo Segmented Selector */}
+        <View style={styles.fieldGroup}>
+          <AppText variant="labelMd">Tipo</AppText>
+          <View style={styles.typeRow}>
+            <Pressable
+              disabled={uploading}
+              accessibilityRole="button"
+              accessibilityState={{ selected: petType === 'LOST' }}
+              onPress={() => {
+                setPetType('LOST');
+                if (fieldErrors.location) {
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    location: validateLocation(location, 'LOST'),
+                  }));
+                }
+              }}
+              style={[
+                styles.typeOption,
+                petType === 'LOST'
+                  ? styles.typeOptionLostActive
+                  : styles.typeOptionLostInactive,
+              ]}
+            >
+              <MaterialIcons
+                name="campaign"
+                size={18}
+                color={
+                  petType === 'LOST' ? colors.onPrimary : colors.statusLostText
+                }
+              />
+              <AppText
+                variant="labelMd"
+                color={
+                  petType === 'LOST' ? colors.onPrimary : colors.statusLostText
+                }
+              >
+                Perdido
+              </AppText>
+            </Pressable>
+
+            <Pressable
+              disabled={uploading}
+              accessibilityRole="button"
+              accessibilityState={{ selected: petType === 'ADOPTION' }}
+              onPress={() => {
+                setPetType('ADOPTION');
+                if (fieldErrors.location) {
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    location: validateLocation(location, 'ADOPTION'),
+                  }));
+                }
+              }}
+              style={[
+                styles.typeOption,
+                petType === 'ADOPTION'
+                  ? styles.typeOptionAdoptionActive
+                  : styles.typeOptionAdoptionInactive,
+              ]}
+            >
+              <MaterialIcons
+                name="volunteer-activism"
+                size={18}
+                color={
+                  petType === 'ADOPTION'
+                    ? colors.onPrimary
+                    : colors.statusAdoptionText
+                }
+              />
+              <AppText
+                variant="labelMd"
+                color={
+                  petType === 'ADOPTION'
+                    ? colors.onPrimary
+                    : colors.statusAdoptionText
+                }
+              >
+                Adopción
+              </AppText>
+            </Pressable>
+          </View>
+        </View>
+
+        <TextField
+          label="Nombre de la mascota"
+          placeholder="Ej. Canela"
+          editable={!uploading}
+          characterCount={{
+            current: name.length,
+            max: FORM_LIMITS.PET_NAME_MAX,
+          }}
+          value={name}
+          onChangeText={(value) => {
+            setName(value);
+            setFormError(null);
+            if (
+              fieldErrors.name ||
+              value.trim().length > FORM_LIMITS.PET_NAME_MAX
+            ) {
+              setFieldErrors((prev) => ({
+                ...prev,
+                name: validatePetName(value),
+              }));
+            }
+          }}
+          onBlur={() =>
+            setFieldErrors((prev) => ({
+              ...prev,
+              name: validatePetName(name),
+            }))
+          }
+          error={fieldErrors.name}
+        />
+
+        <View style={styles.fieldGroup}>
+          <AppText variant="labelMd">Especie</AppText>
+          <View style={styles.speciesRow}>
+            {SPECIES_OPTIONS.map((option) => {
+              const selected = species === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  disabled={uploading}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => setSpecies(option.value)}
+                  style={[
+                    styles.speciesPill,
+                    selected && styles.speciesPillActive,
+                  ]}
+                >
+                  <AppText
+                    variant="labelMd"
+                    color={selected ? colors.onPrimary : colors.warmCharcoal}
+                  >
+                    {option.label}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <TextField
+          label={
+            petType === 'LOST' ? 'Zona donde se perdió' : 'Área de adopción'
+          }
+          icon="location-on"
+          placeholder={
+            petType === 'LOST'
+              ? 'Ej. Col. Centro, Parque Morelos'
+              : 'Ej. Col. Narvarte, entrega en zona centro'
+          }
+          editable={!uploading}
+          characterCount={{
+            current: location.length,
+            max: FORM_LIMITS.LOCATION_MAX,
+          }}
+          value={location}
+          onChangeText={(value) => {
+            setLocation(value);
+            setFormError(null);
+            if (
+              fieldErrors.location ||
+              value.trim().length > FORM_LIMITS.LOCATION_MAX
+            ) {
+              setFieldErrors((prev) => ({
+                ...prev,
+                location: validateLocation(value, petType),
+              }));
+            }
+          }}
+          onBlur={() =>
+            setFieldErrors((prev) => ({
+              ...prev,
+              location: validateLocation(location, petType),
+            }))
+          }
+          error={fieldErrors.location}
+        />
+
+        <TextField
+          label="Descripción"
+          placeholder="Señas particulares, collar, zona donde se vio o carácter..."
+          multiline
+          numberOfLines={4}
+          editable={!uploading}
+          characterCount={{
+            current: description.length,
+            max: FORM_LIMITS.DESCRIPTION_MAX,
+          }}
+          helperText={`Mínimo ${FORM_LIMITS.DESCRIPTION_MIN} caracteres`}
+          value={description}
+          onChangeText={(value) => {
+            setDescription(value);
+            setFormError(null);
+            if (
+              fieldErrors.description ||
+              value.trim().length > FORM_LIMITS.DESCRIPTION_MAX
+            ) {
+              setFieldErrors((prev) => ({
+                ...prev,
+                description: validateDescription(value),
+              }));
+            }
+          }}
+          onBlur={() =>
+            setFieldErrors((prev) => ({
+              ...prev,
+              description: validateDescription(description),
+            }))
+          }
+          error={fieldErrors.description}
+        />
+
+        {formError ? (
+          <View style={styles.errorBanner} accessibilityRole="alert">
+            <MaterialIcons name="error" size={18} color={colors.brickRed} />
+            <AppText
+              variant="bodyMd"
+              color={colors.brickRed}
+              style={styles.errorBannerText}
+            >
+              {formError}
+            </AppText>
+          </View>
+        ) : null}
+
+        <Button
+          title="Guardar publicación"
+          onPress={handleSubmit}
+          loading={uploading}
+          loadingLabel="Subiendo imagen..."
+          style={styles.submitButton}
+        />
+      </KeyboardAwareScrollView>
+
+      <FullscreenImageModal
+        visible={previewModalVisible}
+        uri={photoUri}
+        title={name.trim() || 'Vista previa'}
+        onClose={() => setPreviewModalVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -404,9 +528,6 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.softCream,
-  },
-  flex: {
-    flex: 1,
   },
   header: {
     paddingHorizontal: spacing.lg,
@@ -421,16 +542,16 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
   },
   cameraSection: {
-    gap: 6,
+    gap: spacing.md,
   },
   cameraDropzone: {
-    height: 184,
+    height: 172,
     borderRadius: radius.lg,
     borderCurve: 'continuous',
     backgroundColor: colors.warmSand,
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: colors.sandBorder,
+    borderColor: colors.terracotta,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.md,
@@ -461,6 +582,10 @@ const styles = StyleSheet.create({
     borderColor: colors.sandBorder,
     backgroundColor: colors.warmSand,
   },
+  previewPressable: {
+    width: '100%',
+    height: '100%',
+  },
   previewImage: {
     width: '100%',
     height: '100%',
@@ -481,6 +606,26 @@ const styles = StyleSheet.create({
   },
   retakePillPressed: {
     opacity: 0.8,
+  },
+  galleryButton: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.cardWhite,
+    borderWidth: 1,
+    borderColor: colors.sandBorder,
+    borderRadius: radius.lg,
+    borderCurve: 'continuous',
+    paddingHorizontal: spacing.base,
+    paddingVertical: spacing.md,
+  },
+  galleryButtonPressed: {
+    backgroundColor: colors.surfaceVariant,
+  },
+  galleryButtonDisabled: {
+    opacity: 0.5,
   },
   inlineError: {
     flexDirection: 'row',

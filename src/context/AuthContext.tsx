@@ -27,6 +27,8 @@ interface AuthContextValue {
   }) => Promise<void>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  updateUserName: (fullName: string) => Promise<User>;
+  deleteAccount: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -104,6 +106,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(profile);
   }, []);
 
+  const updateUserName = useCallback(async (fullName: string) => {
+    const updated = await authApi.updateProfile({ fullName });
+    setUser(updated);
+    return updated;
+  }, []);
+
+  const deleteAccount = useCallback(async () => {
+    await authApi.deleteAccount();
+    await clearStoredToken();
+    setUser(null);
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -113,8 +127,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signUp,
       signOut,
       refreshUser,
+      updateUserName,
+      deleteAccount,
     }),
-    [user, isHydrating, signIn, signUp, signOut, refreshUser],
+    [
+      user,
+      isHydrating,
+      signIn,
+      signUp,
+      signOut,
+      refreshUser,
+      updateUserName,
+      deleteAccount,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

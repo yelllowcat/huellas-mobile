@@ -4,7 +4,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   Pressable,
   ScrollView,
@@ -14,8 +13,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
+import { FullscreenImageModal } from '@/components/FullscreenImageModal';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/context/AuthContext';
+import { useDialog } from '@/context/DialogContext';
 import { ApiError, petsApi } from '@/services/api';
 import { colors, radius, spacing } from '@/theme';
 import { Pet, SPECIES_LABEL } from '@/types/models';
@@ -23,9 +24,11 @@ import { Pet, SPECIES_LABEL } from '@/types/models';
 export default function PetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
+  const { showDialog } = useDialog();
   const [pet, setPet] = useState<Pet | null>(null);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
+  const [photoModalVisible, setPhotoModalVisible] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const loadPet = useCallback(async () => {
@@ -63,10 +66,20 @@ export default function PetDetailScreen() {
       if (supported) {
         await Linking.openURL(telUrl);
       } else {
-        Alert.alert('Teléfono de contacto', pet.user.phone);
+        showDialog({
+          title: 'Teléfono de contacto',
+          message: pet.user.phone,
+          icon: 'call',
+          confirmLabel: 'Entendido',
+        });
       }
     } catch {
-      Alert.alert('Teléfono de contacto', pet.user.phone);
+      showDialog({
+        title: 'Teléfono de contacto',
+        message: pet.user.phone,
+        icon: 'call',
+        confirmLabel: 'Entendido',
+      });
     }
   };
 
@@ -74,32 +87,33 @@ export default function PetDetailScreen() {
     if (!pet) {
       return;
     }
-    Alert.alert(
-      'Dar de baja publicación',
-      `¿Confirmas que deseas eliminar la publicación de "${pet.name}"?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Dar de baja',
-          style: 'destructive',
-          onPress: async () => {
-            setDeleting(true);
-            try {
-              await petsApi.remove(pet.id);
-              router.back();
-            } catch (error) {
-              Alert.alert(
-                'Error',
-                error instanceof ApiError
-                  ? error.message
-                  : 'No se pudo dar de baja la publicación.',
-              );
-              setDeleting(false);
-            }
-          },
-        },
-      ],
-    );
+    showDialog({
+      title: 'Dar de baja publicación',
+      message: `¿Confirmas que deseas eliminar la publicación de "${pet.name}"?`,
+      icon: 'delete-outline',
+      tone: 'destructive',
+      cancelLabel: 'Cancelar',
+      confirmLabel: 'Dar de baja',
+      onConfirm: async () => {
+        setDeleting(true);
+        try {
+          await petsApi.remove(pet.id);
+          router.back();
+        } catch (error) {
+          showDialog({
+            title: 'No se pudo eliminar',
+            message:
+              error instanceof ApiError
+                ? error.message
+                : 'No se pudo dar de baja la publicación.',
+            icon: 'error-outline',
+            tone: 'destructive',
+            confirmLabel: 'Entendido',
+          });
+          setDeleting(false);
+        }
+      },
+    });
   };
 
   const isOwner = Boolean(user && pet && pet.userId === user.id);
@@ -144,14 +158,29 @@ export default function PetDetailScreen() {
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View style={styles.photoWrapper}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Ver fotografía en pantalla completa"
+            onPress={() => setPhotoModalVisible(true)}
+            style={({ pressed }) => [
+              styles.photoWrapper,
+              pressed && styles.photoWrapperPressed,
+            ]}
+          >
             <Image
               source={{ uri: pet.photoUrl }}
               style={styles.heroImage}
               contentFit="cover"
               transition={250}
             />
-          </View>
+            <View style={styles.expandBadge} pointerEvents="none">
+              <MaterialIcons
+                name="fullscreen"
+                size={20}
+                color={colors.onPrimary}
+              />
+            </View>
+          </Pressable>
 
           <View style={styles.body}>
             <View style={styles.identitySection}>
@@ -160,6 +189,24 @@ export default function PetDetailScreen() {
               <AppText variant="bodyMd" color={colors.warmTaupe}>
                 Especie: {SPECIES_LABEL[pet.species]}
               </AppText>
+              {pet.location ? (
+                <View style={styles.locationRow}>
+                  <MaterialIcons
+                    name="location-on"
+                    size={16}
+                    color={colors.primaryDeep}
+                  />
+                  <AppText
+                    variant="bodyMd"
+                    color={colors.warmTaupe}
+                    style={styles.locationText}
+                  >
+                    {pet.type === 'LOST'
+                      ? `Zona donde se perdió: ${pet.location}`
+                      : `Área de adopción: ${pet.location}`}
+                  </AppText>
+                </View>
+              ) : null}
             </View>
 
             <View style={styles.descriptionSection}>
@@ -223,6 +270,13 @@ export default function PetDetailScreen() {
           </View>
         </ScrollView>
       )}
+
+      <FullscreenImageModal
+        visible={photoModalVisible}
+        uri={pet?.photoUrl ?? null}
+        title={pet?.name}
+        onClose={() => setPhotoModalVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -271,9 +325,23 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: colors.surfaceVariant,
   },
+  photoWrapperPressed: {
+    opacity: 0.94,
+  },
   heroImage: {
     width: '100%',
     height: '100%',
+  },
+  expandBadge: {
+    position: 'absolute',
+    right: spacing.base,
+    bottom: spacing.base,
+    width: 36,
+    height: 36,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(43, 38, 35, 0.56)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   body: {
     paddingHorizontal: spacing.xl,
@@ -283,6 +351,15 @@ const styles = StyleSheet.create({
   identitySection: {
     alignItems: 'flex-start',
     gap: spacing.sm,
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
+  locationText: {
+    flexShrink: 1,
   },
   descriptionSection: {
     gap: spacing.sm,

@@ -44,7 +44,8 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Huellas necesita acceso a la cámara para capturar la fotografía de la mascota."
+          "cameraPermission": "Huellas necesita acceso a la cámara para capturar la fotografía de la mascota.",
+          "photosPermission": "Huellas necesita acceso a tu galería para seleccionar la fotografía de la mascota."
         }
       ],
       "expo-image",

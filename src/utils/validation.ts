@@ -8,6 +8,8 @@ export const FORM_LIMITS = {
   PASSWORD_MAX: 72,
   PET_NAME_MIN: 2,
   PET_NAME_MAX: 50,
+  LOCATION_MIN: 3,
+  LOCATION_MAX: 120,
   DESCRIPTION_MIN: 10,
   DESCRIPTION_MAX: 500,
 } as const;
@@ -88,6 +90,25 @@ export function validatePetName(value: string): string | undefined {
   }
   if (trimmed.length > FORM_LIMITS.PET_NAME_MAX) {
     return `El nombre no puede superar ${FORM_LIMITS.PET_NAME_MAX} caracteres.`;
+  }
+  return undefined;
+}
+
+export function validateLocation(
+  value: string,
+  type: 'LOST' | 'ADOPTION',
+): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return type === 'LOST'
+      ? 'Indica la zona donde se perdió la mascota.'
+      : 'Indica el área o zona de adopción.';
+  }
+  if (trimmed.length < FORM_LIMITS.LOCATION_MIN) {
+    return `Escribe al menos ${FORM_LIMITS.LOCATION_MIN} caracteres para la ubicación.`;
+  }
+  if (trimmed.length > FORM_LIMITS.LOCATION_MAX) {
+    return `La zona no puede superar ${FORM_LIMITS.LOCATION_MAX} caracteres.`;
   }
   return undefined;
 }

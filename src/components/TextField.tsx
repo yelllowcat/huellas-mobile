@@ -36,8 +36,8 @@ export function TextField({
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(isPassword);
 
-  const isNearOrOverLimit = Boolean(
-    characterCount && characterCount.current >= characterCount.max,
+  const isOverLimit = Boolean(
+    characterCount && characterCount.current > characterCount.max,
   );
 
   return (
@@ -49,9 +49,7 @@ export function TextField({
         {characterCount ? (
           <AppText
             variant="labelSm"
-            color={
-              error || isNearOrOverLimit ? colors.brickRed : colors.outline
-            }
+            color={error || isOverLimit ? colors.brickRed : colors.outline}
             style={styles.counterText}
           >
             {characterCount.current}/{characterCount.max}

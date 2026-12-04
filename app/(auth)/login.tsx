@@ -2,10 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Link, router } from 'expo-router';
 import React, { useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -13,6 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { HuellasLogo } from '@/components/HuellasLogo';
+import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError } from '@/services/api';
@@ -40,11 +38,7 @@ export default function LoginScreen() {
       password: validatePassword(password, false),
     };
     setFieldErrors(errors);
-    const hasErrors = Boolean(errors.email || errors.password);
-    if (hasErrors) {
-      setFormError('Revisa los campos marcados antes de iniciar sesión.');
-    }
-    return !hasErrors;
+    return !Boolean(errors.email || errors.password);
   };
 
   const handleSubmit = async () => {
@@ -70,14 +64,7 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
+      <KeyboardAwareScrollView contentContainerStyle={styles.scrollContent}>
           <View style={styles.hero}>
             <HuellasLogo size="md" />
             <AppText variant="headlineMd" style={styles.heading}>
@@ -182,8 +169,7 @@ export default function LoginScreen() {
               </Pressable>
             </Link>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }

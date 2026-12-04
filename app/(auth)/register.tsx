@@ -2,16 +2,14 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
+import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError } from '@/services/api';
@@ -47,13 +45,9 @@ export default function RegisterScreen() {
       password: validatePassword(password, true),
     };
     setFieldErrors(errors);
-    const hasErrors = Boolean(
+    return !Boolean(
       errors.fullName || errors.email || errors.phone || errors.password,
     );
-    if (hasErrors) {
-      setFormError('Corrige los campos marcados antes de crear tu cuenta.');
-    }
-    return !hasErrors;
   };
 
   const handleSubmit = async () => {
@@ -84,34 +78,27 @@ export default function RegisterScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Volver"
-            hitSlop={10}
-            onPress={() => router.back()}
-            style={({ pressed }) => [
-              styles.backButton,
-              pressed && styles.backButtonPressed,
-            ]}
-          >
-            <MaterialIcons
-              name="arrow-back"
-              size={22}
-              color={colors.warmCharcoal}
-            />
-          </Pressable>
-          <AppText variant="titleLg">Crear cuenta</AppText>
-        </View>
-
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
+      <View style={styles.header}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Volver"
+          hitSlop={10}
+          onPress={() => router.back()}
+          style={({ pressed }) => [
+            styles.backButton,
+            pressed && styles.backButtonPressed,
+          ]}
         >
+          <MaterialIcons
+            name="arrow-back"
+            size={22}
+            color={colors.warmCharcoal}
+          />
+        </Pressable>
+        <AppText variant="titleLg">Crear cuenta</AppText>
+      </View>
+
+      <KeyboardAwareScrollView contentContainerStyle={styles.scrollContent}>
           <AppText variant="bodyMd" color={colors.warmTaupe} style={styles.lead}>
             Regístrate para reportar o adoptar mascotas en tu comunidad
           </AppText>
@@ -123,7 +110,6 @@ export default function RegisterScreen() {
               placeholder="Ej. Camila Vega"
               autoCapitalize="words"
               autoComplete="name"
-              maxLength={FORM_LIMITS.FULL_NAME_MAX}
               characterCount={{
                 current: fullName.length,
                 max: FORM_LIMITS.FULL_NAME_MAX,
@@ -132,7 +118,10 @@ export default function RegisterScreen() {
               onChangeText={(value) => {
                 setFullName(value);
                 setFormError(null);
-                if (fieldErrors.fullName) {
+                if (
+                  fieldErrors.fullName ||
+                  value.trim().length > FORM_LIMITS.FULL_NAME_MAX
+                ) {
                   setFieldErrors((prev) => ({
                     ...prev,
                     fullName: validateFullName(value),
@@ -181,13 +170,16 @@ export default function RegisterScreen() {
               placeholder="+52 55 1234 5678"
               keyboardType="phone-pad"
               autoComplete="tel"
-              maxLength={FORM_LIMITS.PHONE_MAX_CHARS}
               helperText="Visible solo para coordinar rescates o adopciones (10 a 15 dígitos)"
               value={phone}
               onChangeText={(value) => {
                 setPhone(value);
                 setFormError(null);
-                if (fieldErrors.phone) {
+                const digits = value.replace(/\D/g, '');
+                if (
+                  fieldErrors.phone ||
+                  digits.length > FORM_LIMITS.PHONE_MAX_DIGITS
+                ) {
                   setFieldErrors((prev) => ({
                     ...prev,
                     phone: validatePhone(value),
@@ -210,12 +202,14 @@ export default function RegisterScreen() {
               isPassword
               autoCapitalize="none"
               autoComplete="new-password"
-              maxLength={FORM_LIMITS.PASSWORD_MAX}
               value={password}
               onChangeText={(value) => {
                 setPassword(value);
                 setFormError(null);
-                if (fieldErrors.password) {
+                if (
+                  fieldErrors.password ||
+                  value.length > FORM_LIMITS.PASSWORD_MAX
+                ) {
                   setFieldErrors((prev) => ({
                     ...prev,
                     password: validatePassword(value, true),
@@ -263,8 +257,7 @@ export default function RegisterScreen() {
               </AppText>
             </Pressable>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }

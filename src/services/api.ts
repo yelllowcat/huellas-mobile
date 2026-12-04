@@ -204,12 +204,45 @@ export const authApi = {
       auth: true,
     });
   },
+
+  updateProfile(payload: { fullName: string }) {
+    return request<User>('/auth/me', {
+      method: 'PATCH',
+      body: payload,
+      auth: true,
+    });
+  },
+
+  changePassword(payload: { currentPassword: string; newPassword: string }) {
+    return request<{ updated: boolean }>('/auth/password', {
+      method: 'PATCH',
+      body: payload,
+      auth: true,
+    });
+  },
+
+  deleteAccount() {
+    return request<{ deleted: boolean }>('/auth/me', {
+      method: 'DELETE',
+      auth: true,
+    });
+  },
 };
 
 export const petsApi = {
-  list(type?: PetType) {
-    const query = type ? `?type=${encodeURIComponent(type)}` : '';
-    return request<Pet[]>(`/pets${query}`, { method: 'GET' });
+  list(filters?: { type?: PetType; species?: Species; search?: string }) {
+    const params = new URLSearchParams();
+    if (filters?.type) {
+      params.set('type', filters.type);
+    }
+    if (filters?.species) {
+      params.set('species', filters.species);
+    }
+    if (filters?.search?.trim()) {
+      params.set('search', filters.search.trim());
+    }
+    const qs = params.toString();
+    return request<Pet[]>(`/pets${qs ? `?${qs}` : ''}`, { method: 'GET' });
   },
 
   listMine() {
@@ -229,6 +262,7 @@ export const petsApi = {
     name: string;
     species: Species;
     type: PetType;
+    location?: string;
     description: string;
     photoUri: string;
     photoMimeType?: string;
@@ -237,6 +271,9 @@ export const petsApi = {
     formData.append('name', payload.name);
     formData.append('species', payload.species);
     formData.append('type', payload.type);
+    if (payload.location?.trim()) {
+      formData.append('location', payload.location.trim());
+    }
     formData.append('description', payload.description);
 
     const ext = payload.photoUri.split('.').pop()?.toLowerCase();
@@ -259,6 +296,7 @@ export const petsApi = {
       name: string;
       species: Species;
       type: PetType;
+      location: string;
       description: string;
     }>,
   ) {
