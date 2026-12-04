@@ -16,6 +16,7 @@ import { ApiError } from '@/services/api';
 import { colors, radius, shadows, spacing } from '@/theme';
 import {
   FORM_LIMITS,
+  validateConfirmPassword,
   validateEmail,
   validateFullName,
   validatePassword,
@@ -28,11 +29,13 @@ export default function RegisterScreen() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{
     fullName?: string;
     email?: string;
     phone?: string;
     password?: string;
+    confirmPassword?: string;
   }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -43,10 +46,15 @@ export default function RegisterScreen() {
       email: validateEmail(email),
       phone: validatePhone(phone),
       password: validatePassword(password, true),
+      confirmPassword: validateConfirmPassword(password, confirmPassword),
     };
     setFieldErrors(errors);
     return !Boolean(
-      errors.fullName || errors.email || errors.phone || errors.password,
+      errors.fullName ||
+        errors.email ||
+        errors.phone ||
+        errors.password ||
+        errors.confirmPassword,
     );
   };
 
@@ -206,15 +214,17 @@ export default function RegisterScreen() {
               onChangeText={(value) => {
                 setPassword(value);
                 setFormError(null);
-                if (
-                  fieldErrors.password ||
-                  value.length > FORM_LIMITS.PASSWORD_MAX
-                ) {
-                  setFieldErrors((prev) => ({
-                    ...prev,
-                    password: validatePassword(value, true),
-                  }));
-                }
+                setFieldErrors((prev) => ({
+                  ...prev,
+                  password:
+                    prev.password || value.length > FORM_LIMITS.PASSWORD_MAX
+                      ? validatePassword(value, true)
+                      : prev.password,
+                  confirmPassword:
+                    prev.confirmPassword || confirmPassword.length > 0
+                      ? validateConfirmPassword(value, confirmPassword)
+                      : prev.confirmPassword,
+                }));
               }}
               onBlur={() =>
                 setFieldErrors((prev) => ({
@@ -223,6 +233,36 @@ export default function RegisterScreen() {
                 }))
               }
               error={fieldErrors.password}
+            />
+
+            <TextField
+              label="Confirmar contraseña"
+              icon="check-circle-outline"
+              placeholder="Repite tu contraseña"
+              isPassword
+              autoCapitalize="none"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChangeText={(value) => {
+                setConfirmPassword(value);
+                setFormError(null);
+                if (fieldErrors.confirmPassword || value.length > 0) {
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    confirmPassword: validateConfirmPassword(password, value),
+                  }));
+                }
+              }}
+              onBlur={() =>
+                setFieldErrors((prev) => ({
+                  ...prev,
+                  confirmPassword: validateConfirmPassword(
+                    password,
+                    confirmPassword,
+                  ),
+                }))
+              }
+              error={fieldErrors.confirmPassword}
             />
 
             {formError ? (

@@ -80,6 +80,19 @@ export function validatePassword(
   return undefined;
 }
 
+export function validateConfirmPassword(
+  password: string,
+  confirmPassword: string,
+): string | undefined {
+  if (!confirmPassword) {
+    return 'Confirma tu contraseña.';
+  }
+  if (confirmPassword !== password) {
+    return 'Las contraseñas no coinciden.';
+  }
+  return undefined;
+}
+
 export function validatePetName(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) {
